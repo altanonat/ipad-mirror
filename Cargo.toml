@@ -1,0 +1,23 @@
+[package]
+name = "mirror"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+spake2 = "0.4"
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+plist = "1"
+
+[target.'cfg(windows)'.dependencies]
+jpeg-encoder = "0.6"
+windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi"] }
+
+[profile.release]
+strip = "debuginfo"

@@ -1,0 +1,56 @@
+name: Build Mirror
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipad:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - run: brew install xcodegen
+      - run: bash scripts/ipad.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mirror-iPad-unsigned
+          path: build/Mirror.unsigned.ipa
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: cargo test --locked
+      - run: bash scripts/mac.sh --universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mirror-macOS
+          path: build/Mirror-macOS.zip
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked
+      - run: cargo build --release --locked --bin mirror
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mirror-Windows-x64
+          path: target/release/mirror.exe
+          if-no-files-found: error
