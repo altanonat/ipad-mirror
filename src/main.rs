@@ -1,5 +1,7 @@
 #[cfg(windows)]
 mod windows;
+#[cfg(windows)]
+mod windows_input;
 
 #[cfg(windows)]
 fn main() {

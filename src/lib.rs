@@ -1,3 +1,4 @@
+pub mod pencil;
 mod protocol;
 mod receiver;
 #[cfg(not(target_os = "ios"))]

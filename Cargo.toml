@@ -17,7 +17,11 @@ plist = "1"
 
 [target.'cfg(windows)'.dependencies]
 jpeg-encoder = "0.6"
-windows-sys = { version = "0.61", features = ["Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi",
+    "Win32_UI_Controls", "Win32_UI_Input_Pointer", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Console"
+] }
 
 [profile.release]
 strip = "debuginfo"

@@ -1,13 +1,13 @@
 # Mirror
 
-Mirror your computer’s primary display on an iPad. The desktop sender is a terminal app for Windows x64 or macOS 13 and later. The iPad receiver requires iPadOS 16 or later. It shows video and the mouse pointer. Audio, remote input, and extended desktops are outside this version.
+Mirror your computer’s primary display on an iPad and use Apple Pencil directly in desktop apps. The desktop sender is a terminal app for Windows 10 version 1809 or later (x64) or macOS 13 and later. The iPad receiver requires iPadOS 16 or later. Install the 1.1 update on both devices together. The new two-way protocol requires matching versions.
 
 ## Install
 
 1. Open **Actions → Build Mirror** on GitHub. Choose the latest successful run and download **Mirror-iPad-unsigned** plus the artifact for your computer.
 2. Extract the iPad archive. Sign and install `Mirror.unsigned.ipa` with Sideloadly and your Apple ID, or use Xcode with your own development team. Follow any trust and Developer Mode prompts on the iPad.
 3. On Windows, extract and open `mirror.exe`. For USB, install [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) and confirm it can see your unlocked iPad.
-4. On Mac, extract the artifact and its inner ZIP. In Terminal, run `./Mirror` from the extracted folder. Allow screen recording for your terminal in **System Settings → Privacy & Security**. Reopen the terminal after granting permission. The binary uses an ad hoc signature. macOS may require approval under Privacy & Security.
+4. On Mac, extract the artifact and its inner ZIP. In Terminal, run `./Mirror` from the extracted folder. In **System Settings → Privacy & Security**, allow screen recording for your terminal and enable **Accessibility** for Pencil control. Reopen the terminal after granting permission. The binary uses an ad hoc signature. macOS may require approval under Privacy & Security.
 
 ## Pair
 
@@ -18,9 +18,21 @@ Keep Mirror open in the foreground on the iPad. Choose a connection method, then
 | Wi-Fi | Join the same LAN as the computer. Select Wi-Fi and allow local network access if prompted. | Enter the IPv4 address shown on the iPad. |
 | USB cable | Connect a data cable, unlock the iPad, tap Trust if prompted and select USB cable. | Type `usb`. Connect one Apple mobile device at a time. |
 
-Enter the six-digit code displayed on the iPad. The sender starts sharing once both devices verify the code. Tap the video to reveal **Disconnect**, or press Ctrl+C on the computer. After disconnecting, switching modes, or a failed pairing attempt, use the new code and restart the sender.
+Enter the six-digit code displayed on the iPad to allow screen sharing and Pencil control. Tap the video with two fingers to reveal **Disconnect**, or press Ctrl+C on the computer. After disconnecting, changing connection type, or a failed pairing attempt, use the new code and restart the sender.
 
 For a Wi-Fi timeout, check for guest network client isolation and verify that the computer can reach TCP port 48321 on the iPad. For USB, confirm the iPad appears in Finder or Apple Devices. Wi-Fi can be off in USB mode. If your Mac asks for screen capture permission, grant it before entering the pairing code.
+
+## Write in OneNote or another desktop app
+
+Open OneNote on the computer’s primary display. In the **Draw** tab, select a pen and write on the mirrored page with Apple Pencil. The desktop application stores and edits your strokes. Fingers and palms never send pointer input.
+
+Tap with two fingers on the iPad to switch modes, then tap **Done**.
+
+- **Pen** sends position, pressure and tilt through Windows synthetic pen input or macOS tablet events. The Pencil model, desktop app and selected brush determine which properties affect the stroke.
+- **Mouse** sends left clicks and drags. Use it with a desktop drawing tool if the app ignores tablet events. Mouse mode provides fixed-pressure drawing.
+- **View only** suspends Pencil input while keeping the screen visible.
+
+If strokes appear offset, check that the app is on the primary display. Reconnect after changing desktop display settings. If you see the desktop but cannot click on Mac, check Accessibility permission and reopen the terminal.
 
 ## Build from source
 

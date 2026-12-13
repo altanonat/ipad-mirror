@@ -9,8 +9,9 @@ const MAX_FRAME: usize = 8 * 1024 * 1024;
 const TAG: usize = 16;
 
 pub struct Channel<S> {
-    stream: S,
+    pub(crate) stream: S,
     cipher: ChaCha20Poly1305,
+    direction: u8,
     sequence: u64,
 }
 
@@ -24,8 +25,8 @@ fn invalid() -> io::Error {
 impl<S: Read + Write> Channel<S> {
     pub fn pair(mut stream: S, code: u32, desktop: bool) -> io::Result<Self> {
         let password = Password::new(code.to_be_bytes());
-        let a = Identity::new(b"Mirror/v1/desktop");
-        let b = Identity::new(b"Mirror/v1/ipad");
+        let a = Identity::new(b"Mirror/v2/desktop");
+        let b = Identity::new(b"Mirror/v2/ipad");
         let (exchange, hello) = if desktop {
             Spake2::<Ed25519Group>::start_a(&password, &a, &b)
         } else {
@@ -37,16 +38,17 @@ impl<S: Read + Write> Channel<S> {
         let secret = exchange.finish(&other).map_err(|_| invalid())?;
         let mut key = [0; 32];
         Hkdf::<Sha256>::new(None, &secret)
-            .expand(b"Mirror/v1/session", &mut key)
+            .expand(b"Mirror/v2/session", &mut key)
             .map_err(|_| invalid())?;
         let mut channel = Self {
             stream,
             cipher: ChaCha20Poly1305::new(&key.into()),
+            direction: 0,
             sequence: 0,
         };
 
         // Both directions confirm the key before the desktop begins capturing.
-        // Nonces 0 and 1 are reserved for these proofs. Only the desktop sends after that.
+        // Nonces 0 and 1 are reserved for these proofs in the video direction.
         for (from_desktop, proof) in [(true, b"send"), (false, b"view")] {
             if desktop == from_desktop {
                 channel.send(proof.to_vec())?;
@@ -57,8 +59,21 @@ impl<S: Read + Write> Channel<S> {
         Ok(channel)
     }
 
+    // Take ownership so that a session cannot produce two input writers with the
+    // same key and nonce. The first byte separates input from video and proofs.
+    pub fn split(self, reverse: S) -> (Self, Self) {
+        let input = Self {
+            stream: reverse,
+            cipher: self.cipher.clone(),
+            direction: 1,
+            sequence: 0,
+        };
+        (self, input)
+    }
+
     fn nonce(&mut self) -> Nonce {
         let mut nonce = Nonce::default();
+        nonce[0] = self.direction;
         nonce[4..].copy_from_slice(&self.sequence.to_be_bytes());
         self.sequence += 1;
         nonce
@@ -76,7 +91,7 @@ impl<S: Read + Write> Channel<S> {
         self.stream.write_all(&frame)
     }
 
-    fn receive(&mut self, limit: usize) -> io::Result<Vec<u8>> {
+    pub(crate) fn receive(&mut self, limit: usize) -> io::Result<Vec<u8>> {
         let mut header = [0; 4];
         self.stream.read_exact(&mut header)?;
         let length = u32::from_be_bytes(header) as usize;
@@ -147,6 +162,7 @@ mod tests {
         let mut channel = Channel {
             stream: io::Cursor::new(Vec::new()),
             cipher: ChaCha20Poly1305::new(&[1; 32].into()),
+            direction: 0,
             sequence: 2,
         };
         channel.send(vec![5; 20]).unwrap();

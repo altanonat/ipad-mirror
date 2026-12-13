@@ -88,6 +88,10 @@ private final class Viewer: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
+    func send(_ event: PencilSample) {
+        if let active, frame != nil { mirror_pencil(active, event) }
+    }
+
     func start(_ notice: String = "") {
         stop()
         guard foreground, let handle = mirror_create() else { return }
@@ -156,6 +160,8 @@ private struct Pairing: View {
                 .frame(maxWidth: .infinity)
                 .padding(24)
                 .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 24))
+                Text("Write with Apple Pencil. Tap with two fingers to switch modes or disconnect.")
+                    .font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
             Button { viewer.start() } label: {
                 Label(viewer.listening ? "New code" : "Try again", systemImage: "arrow.clockwise")
@@ -169,25 +175,35 @@ private struct Screen: View {
     @ObservedObject var viewer = Viewer.shared
     @Environment(\.scenePhase) private var phase
     @State private var controls = false
+    @State private var mode = PencilMode.pen
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let image = viewer.frame {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea().contentShape(Rectangle())
-                    .onTapGesture { controls.toggle() }
-                    .accessibilityLabel("Mirrored screen. Tap for controls.")
+                DesktopSurface(image: image, mode: mode, send: viewer.send) {
+                    controls.toggle()
+                }
+                .ignoresSafeArea()
+                .onDisappear { controls = false }
                 if controls {
-                    Button(role: .destructive) {
-                        controls = false
-                        viewer.start("Disconnected.")
-                    } label: {
-                        Label("Disconnect", systemImage: "stop.circle.fill")
+                    VStack(spacing: 12) {
+                        Picker("Apple Pencil", selection: $mode) {
+                            ForEach(PencilMode.allCases, id: \.self) { option in
+                                Text(option.rawValue).tag(option)
+                            }
+                        }.pickerStyle(.segmented)
+                        HStack {
+                            Button("Disconnect", role: .destructive) {
+                                viewer.start("Disconnected.")
+                            }
+                            Spacer()
+                            Button("Done") { controls = false }.buttonStyle(.borderedProminent)
+                        }
                     }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
-                    .padding().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .frame(maxWidth: 350).padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+                    .padding().frame(maxHeight: .infinity, alignment: .top)
                 }
             } else {
                 LinearGradient(colors: [Color(red: 0.06, green: 0.16, blue: 0.19), .black],

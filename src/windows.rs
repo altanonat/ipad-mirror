@@ -4,25 +4,42 @@ use std::{
     io,
     mem::size_of,
     ptr::null_mut,
-    slice, thread,
+    slice,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Graphics::Gdi::*,
+    System::Console::{SetConsoleCtrlHandler, CTRL_C_EVENT},
     UI::{HiDpi::*, WindowsAndMessaging::*},
 };
 
+static STOP: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "system" fn stop_sharing(event: u32) -> i32 {
+    if event != CTRL_C_EVENT {
+        return 0;
+    }
+    STOP.store(true, Ordering::Release);
+    1
+}
+
 pub fn share() -> io::Result<()> {
-    let mut sender = Sender::connect()?;
     unsafe {
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    loop {
+    let mut sender = Sender::connect(crate::windows_input::handler)?;
+    unsafe {
+        SetConsoleCtrlHandler(Some(stop_sharing), 1);
+    }
+    while !STOP.load(Ordering::Acquire) {
         let start = Instant::now();
         // All GDI objects are released before waiting on the network.
         sender.send(unsafe { capture()? })?;
         thread::sleep(Duration::from_secs_f64(1.0 / 24.0).saturating_sub(start.elapsed()));
     }
+    Ok(())
 }
 
 unsafe fn capture() -> io::Result<Vec<u8>> {

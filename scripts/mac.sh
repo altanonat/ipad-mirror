@@ -8,7 +8,7 @@ build_arch() {
     cargo build --locked --release --lib --target "$target"
     swiftc -O -parse-as-library -target "$arch-apple-macos13.0" \
       -module-cache-path build/modules -Xcc -DMIRROR_DESKTOP \
-      -import-objc-header Apple/Mirror.h Apple/Mac.swift \
+      -import-objc-header Apple/Mirror.h Apple/Mac.swift Apple/MacInput.swift \
       "target/$target/release/libmirror.a" -framework Security \
       -o "build/Mirror-$arch"
 }

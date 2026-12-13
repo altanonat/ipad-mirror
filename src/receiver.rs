@@ -1,4 +1,8 @@
-use crate::protocol::{Channel, PORT};
+use crate::{
+    pencil::Sample,
+    protocol::{Channel, PORT},
+};
+use std::sync::mpsc::{sync_channel, RecvTimeoutError, SyncSender};
 use std::{
     io::ErrorKind,
     net::{Ipv4Addr, Shutdown, TcpListener, TcpStream},
@@ -13,6 +17,7 @@ use std::{
 pub struct Receiver {
     stopped: AtomicBool,
     client: Mutex<Option<TcpStream>>,
+    input: Mutex<Option<SyncSender<Sample>>>,
 }
 
 #[no_mangle]
@@ -20,6 +25,7 @@ pub extern "C" fn mirror_create() -> *mut Receiver {
     Box::into_raw(Box::new(Receiver {
         stopped: AtomicBool::new(false),
         client: Mutex::new(None),
+        input: Mutex::new(None),
     }))
 }
 
@@ -70,16 +76,50 @@ pub unsafe extern "C" fn mirror_run(
         if receiver.stopped.load(Ordering::Acquire) {
             return 0;
         }
-        let Ok(mut session) = Channel::pair(stream, code, false) else {
+        let _ = stream.set_nodelay(true);
+        let Ok(reverse) = stream.try_clone() else {
+            return -1;
+        };
+        let Ok(session) = Channel::pair(stream, code, false) else {
             return -2;
         };
+        let (mut video, mut input) = session.split(reverse);
+        let (tx, rx) = sync_channel::<Sample>(256);
+        *receiver.input.lock().unwrap() = Some(tx);
+        let writer = thread::spawn(move || {
+            loop {
+                let packet = match rx.recv_timeout(Duration::from_millis(500)) {
+                    Ok(sample) => sample.encode(),
+                    Err(RecvTimeoutError::Timeout) => vec![0],
+                    Err(RecvTimeoutError::Disconnected) => break,
+                };
+                if input.send(packet).is_err() {
+                    break;
+                }
+            }
+            let _ = input.stream.shutdown(Shutdown::Both);
+        });
         while !receiver.stopped.load(Ordering::Acquire) {
-            let Ok(bytes) = session.frame() else { return 1 };
+            let Ok(bytes) = video.frame() else { break };
             display(handle, bytes.as_ptr(), bytes.len());
         }
-        break;
+        receiver.input.lock().unwrap().take();
+        let _ = video.stream.shutdown(Shutdown::Both);
+        let _ = writer.join();
+        return 1;
     }
     0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn mirror_pencil(handle: *const Receiver, sample: Sample) {
+    let receiver = &*handle;
+    if let Some(queue) = receiver.input.lock().unwrap().as_ref() {
+        // Never block the UI or silently lose a pen-up on a stalled network.
+        if queue.try_send(sample).is_err() {
+            mirror_stop(handle);
+        }
+    }
 }
 
 #[no_mangle]
