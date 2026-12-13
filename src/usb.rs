@@ -14,7 +14,7 @@ fn service() -> io::Result<Service> {
     #[cfg(unix)]
     let socket = Service::connect("/var/run/usbmuxd")?;
     #[cfg(windows)]
-    let socket = Service::connect("127.0.0.1:27015")?;
+    let socket = crate::windows_usb::open()?;
     let timeout = Some(Duration::from_secs(5));
     socket.set_read_timeout(timeout)?;
     socket.set_write_timeout(timeout)?;
@@ -82,37 +82,54 @@ fn usb_id(item: &Value) -> Option<u64> {
     entry.get("DeviceID")?.as_unsigned_integer()
 }
 
-pub fn connect() -> io::Result<Service> {
-    let mut listing = service().map_err(|e| {
+fn discover() -> io::Result<Option<u64>> {
+    let mut listing = service()?;
+    let reply = request(&mut listing, "ListDevices", None).map_err(|e| {
         io::Error::other(format!(
-            "Apple device service unavailable ({e}). On Windows install Apple Devices and restart."
+            "Apple USB service did not return a device list ({e})."
         ))
     })?;
-    let reply = request(&mut listing, "ListDevices", None)?;
     let list = reply
         .as_dictionary()
         .and_then(|v| v.get("DeviceList"))
         .and_then(Value::as_array)
         .ok_or_else(|| io::Error::other("The Apple device service could not list devices"))?;
     let mut devices = list.iter().filter_map(usb_id);
-    let id = devices.next().ok_or_else(|| {
-        io::Error::other("Connect the iPad with a data cable, unlock it and tap Trust.")
-    })?;
+    let id = devices.next();
     if devices.next().is_some() {
         return Err(io::Error::other(
             "Connect just the iPad and unplug other Apple mobile devices.",
         ));
     }
+    Ok(id)
+}
+
+#[cfg(windows)]
+pub fn prepare() -> io::Result<()> {
+    if discover()?.is_some() {
+        println!("Apple USB service ready. Found a connected Apple device.");
+    } else {
+        println!("Apple USB service ready. Connect the iPad with a data cable, unlock it and tap Trust before entering the code.");
+    }
+    Ok(())
+}
+
+pub fn connect() -> io::Result<Service> {
+    // Trust prompts and cable reconnects can change the device ID during code entry.
+    let id = discover()?.ok_or_else(|| io::Error::other(
+        "Apple USB service is running but cannot see a USB device. Check the data cable, unlock the iPad and tap Trust."
+    ))?;
     let mut socket = service()?;
     let result = request(&mut socket, "Connect", Some(id))?;
     let status = result
         .as_dictionary()
         .and_then(|v| v.get("Number"))
         .and_then(Value::as_unsigned_integer);
-    if status != Some(0) {
-        return Err(io::Error::other(
-            "Open Mirror on the iPad and select USB cable.",
-        ));
+    match status {
+        Some(0) => Ok(socket),
+        Some(2) => Err(io::Error::other("The USB device disconnected. Reconnect the cable and try again.")),
+        Some(3) => Err(io::Error::other("The device refused the USB tunnel. Open Mirror on the iPad, select USB cable and keep it in the foreground.")),
+        Some(code) => Err(io::Error::other(format!("Apple USB service returned connection error {code}."))),
+        None => Err(io::Error::other("Missing result from the Apple USB service.")),
     }
-    Ok(socket)
 }

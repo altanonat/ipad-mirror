@@ -62,12 +62,17 @@ impl Sender {
     ) -> io::Result<Self> {
         println!("Mirror • Share your primary display with your iPad");
         let address = prompt("Enter the iPad Wi-Fi address or type usb:")?;
+        let usb_mode = address.eq_ignore_ascii_case("usb");
+        #[cfg(windows)]
+        if usb_mode {
+            usb::prepare()?;
+        }
         let code =
             prompt("Enter the iPad code to share this screen and allow Apple Pencil control:")?;
         if code.len() != 6 || !code.bytes().all(|c| c.is_ascii_digit()) {
             return Err(io::Error::other("Enter all six digits."));
         }
-        let socket: Box<dyn Duplex> = if address.eq_ignore_ascii_case("usb") {
+        let socket: Box<dyn Duplex> = if usb_mode {
             Box::new(usb::connect()?)
         } else {
             let ip = address

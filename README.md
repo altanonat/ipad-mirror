@@ -22,6 +22,12 @@ Enter the six-digit code displayed on the iPad to allow screen sharing and Penci
 
 For a Wi-Fi timeout, check for guest network client isolation and verify that the computer can reach TCP port 48321 on the iPad. For USB, confirm the iPad appears in Finder or Apple Devices. Wi-Fi can be off in USB mode. If your Mac asks for screen capture permission, grant it before entering the pairing code.
 
+### Windows USB error 10061
+
+This error at `127.0.0.1:27015` means Windows refused Mirror’s connection to the local Apple USB service. When you enter `usb`, Mirror checks the service before asking for the code. If needed, it tries to start the installed Apple Mobile Device Service or open Apple Devices and retries five times.
+
+If the error persists, open [Apple Devices](https://apps.microsoft.com/detail/9np83lwlpz9k) and leave it running. Unlock the iPad, approve **Trust**, and verify that the iPad appears in the sidebar. If you have Apple Mobile Device Service in `services.msc`, follow [Apple’s restart instructions](https://support.apple.com/en-la/102347). Then reopen Mirror and type `usb`.
+
 ## Write in OneNote or another desktop app
 
 Open OneNote on the computer’s primary display. In the **Draw** tab, select a pen and write on the mirrored page with Apple Pencil. The desktop application stores and edits your strokes. Fingers and palms never send pointer input.
